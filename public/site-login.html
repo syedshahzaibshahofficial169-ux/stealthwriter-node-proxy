@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Access Required</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: Inter, 'Segoe UI', system-ui, sans-serif; background: #0a0a0a; color: #e2e8f0; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+    .card { background: linear-gradient(135deg, #111827, #1e293b); padding: 40px 36px; border-radius: 20px; width: 100%; max-width: 400px; border: 1px solid rgba(255,255,255,.08); box-shadow: 0 20px 60px rgba(0,0,0,.5); text-align: center; }
+    .lock-icon { width: 64px; height: 64px; margin: 0 auto 20px; background: linear-gradient(135deg, #3b82f6, #8b5cf6); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 28px; }
+    h2 { margin: 0 0 8px; color: #f1f5f9; font-size: 22px; font-weight: 700; }
+    .sub { color: #94a3b8; font-size: 14px; margin-bottom: 28px; }
+    .err { color: #f87171; text-align: center; font-size: 13px; margin-bottom: 12px; background: rgba(248,113,113,.1); padding: 10px; border-radius: 8px; display: none; }
+    input { width: 100%; padding: 14px 16px; margin: 8px 0; border-radius: 12px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 15px; outline: none; transition: border-color .2s; }
+    input:focus { border-color: #3b82f6; }
+    button { width: 100%; padding: 14px; margin-top: 8px; border-radius: 12px; border: 0; background: linear-gradient(135deg, #3b82f6, #8b5cf6); color: #fff; font-weight: 700; font-size: 15px; cursor: pointer; transition: opacity .2s; }
+    button:hover { opacity: .9; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="lock-icon">&#128274;</div>
+    <h2>Access Required</h2>
+    <p class="sub">Enter password to continue</p>
+    <p id="err" class="err">Incorrect password. Try again.</p>
+    <form method="post" action="/site-login">
+      <input type="hidden" name="return_to" id="returnTo" value="/">
+      <input type="password" name="password" placeholder="Enter site password" required autofocus>
+      <button type="submit">Unlock</button>
+    </form>
+  </div>
+  <script>
+    var params = new URLSearchParams(location.search);
+    if (params.get('error') === '1') document.getElementById('err').style.display = 'block';
+    var rt = params.get('return_to');
+    if (rt) document.getElementById('returnTo').value = rt;
+  </script>
+</body>
+</html>

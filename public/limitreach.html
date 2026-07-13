@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Limit Reached - StealthWriter</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Inter', sans-serif; background: #0a0a0f; color: #e2e8f0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+    .card { background: linear-gradient(135deg, #111118, #1a1a24); border: 1px solid #1e1e2a; border-radius: 24px; padding: 48px 40px; max-width: 460px; width: 100%; text-align: center; }
+    .icon { width: 80px; height: 80px; margin: 0 auto 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 36px; }
+    .icon.daily { background: rgba(245,158,11,.12); border: 2px solid rgba(245,158,11,.25); }
+    .icon.monthly { background: rgba(239,68,68,.12); border: 2px solid rgba(239,68,68,.25); }
+    .icon.general { background: rgba(99,102,241,.12); border: 2px solid rgba(99,102,241,.25); }
+    h1 { font-size: 22px; font-weight: 800; color: #f1f5f9; margin-bottom: 12px; }
+    .msg { font-size: 15px; color: #94a3b8; line-height: 1.6; margin-bottom: 8px; }
+    .detail { font-size: 13px; color: #64748b; line-height: 1.5; margin-bottom: 28px; }
+    .stats { display: flex; gap: 12px; justify-content: center; margin-bottom: 32px; }
+    .stat-box { background: #0a0a0f; border: 1px solid #1e1e2a; border-radius: 12px; padding: 16px 24px; flex: 1; }
+    .stat-box .label { font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+    .stat-box .value { font-size: 20px; font-weight: 800; margin-top: 4px; }
+    .stat-box .value.daily-color { color: #fbbf24; }
+    .stat-box .value.monthly-color { color: #f87171; }
+    .stat-box .value.ok { color: #4ade80; }
+    .btn { display: inline-block; padding: 14px 32px; border-radius: 12px; border: 0; font-weight: 700; font-size: 14px; cursor: pointer; text-decoration: none; transition: all .15s; font-family: 'Inter', sans-serif; }
+    .btn-primary { background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; }
+    .btn-primary:hover { opacity: .85; transform: translateY(-1px); }
+    .btn-secondary { background: #1e1e2a; color: #94a3b8; border: 1px solid #2a2a36; margin-left: 8px; }
+    .btn-secondary:hover { background: #252530; color: #e2e8f0; }
+    .timer { margin-top: 20px; font-size: 12px; color: #475569; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="icon" id="limitIcon">&#9200;</div>
+    <h1 id="limitTitle">Daily Limit Reached</h1>
+    <p class="msg" id="limitMsg">You have used all your daily humanization credits.</p>
+    <p class="detail">Your limit resets automatically. Please wait until the reset time or contact admin for more credits.</p>
+    <div class="stats">
+      <div class="stat-box">
+        <div class="label">Used</div>
+        <div class="value daily-color" id="statUsed">-</div>
+      </div>
+      <div class="stat-box">
+        <div class="label">Limit</div>
+        <div class="value ok" id="statLimit">-</div>
+      </div>
+    </div>
+    <a href="/dashboard/humanizer" class="btn btn-primary">Go Back</a>
+    <p class="timer" id="resetTimer"></p>
+  </div>
+
+  <script>
+    var params = new URLSearchParams(location.search);
+    var reason = params.get('reason') || 'daily';
+    var used = params.get('used') || '?';
+    var limit = params.get('limit') || '?';
+
+    document.getElementById('statUsed').textContent = used;
+    document.getElementById('statLimit').textContent = limit;
+
+    if (reason === 'monthly') {
+      document.getElementById('limitIcon').innerHTML = '&#9888;';
+      document.getElementById('limitIcon').className = 'icon monthly';
+      document.getElementById('limitTitle').textContent = 'Monthly Limit Reached';
+      document.getElementById('limitMsg').textContent = 'You have used all your monthly humanization credits.';
+    } else {
+      document.getElementById('limitIcon').innerHTML = '&#9200;';
+      document.getElementById('limitIcon').className = 'icon daily';
+      document.getElementById('limitTitle').textContent = 'Daily Limit Reached';
+      document.getElementById('limitMsg').textContent = 'You have used all your daily humanization credits.';
+    }
+  </script>
+</body>
+</html>

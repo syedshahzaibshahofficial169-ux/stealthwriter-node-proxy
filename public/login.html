@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StealthWriter Proxy - Login</title>
+  <style>
+    body { font-family: Inter, Segoe UI, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }
+    .card { background: #1e293b; padding: 32px; border-radius: 16px; width: 100%; max-width: 380px; border: 1px solid #334155; }
+    h2 { margin: 0 0 24px; color: #2dd4bf; text-align: center; }
+    input { width: 100%; box-sizing: border-box; padding: 12px; margin: 8px 0; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 14px; }
+    button { width: 100%; padding: 12px; margin: 8px 0; border-radius: 10px; border: 0; background: linear-gradient(135deg, #0d9488, #2563eb); color: #fff; font-weight: 700; cursor: pointer; font-size: 14px; }
+    .err { color: #f87171; text-align: center; font-size: 13px; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>StealthWriter Proxy</h2>
+    <p id="err" class="err" style="display:none">Incorrect password</p>
+    <form method="post" action="/login">
+      <input type="password" name="password" placeholder="Admin password" required>
+      <button type="submit">Login</button>
+    </form>
+  </div>
+  <script>if(new URLSearchParams(location.search).get('error')==='1')document.getElementById('err').style.display='block';</script>
+</body>
+</html>

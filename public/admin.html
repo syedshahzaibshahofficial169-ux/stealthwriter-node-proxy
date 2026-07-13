@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StealthWriter Proxy - Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Inter', sans-serif; background: #0a0a0f; color: #e2e8f0; min-height: 100vh; }
+
+    .sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: 260px; background: #111118; border-right: 1px solid #1e1e2a; padding: 24px 16px; display: flex; flex-direction: column; z-index: 10; }
+    .sidebar-brand { padding: 0 12px 24px; border-bottom: 1px solid #1e1e2a; margin-bottom: 16px; }
+    .sidebar-brand h1 { font-size: 18px; font-weight: 800; background: linear-gradient(135deg, #6366f1, #a78bfa); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .sidebar-brand p { font-size: 12px; color: #64748b; margin-top: 4px; }
+    .nav-item { display: flex; align-items: center; gap: 12px; padding: 11px 16px; border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 500; color: #94a3b8; transition: all .15s; margin-bottom: 4px; }
+    .nav-item:hover { background: #1a1a24; color: #e2e8f0; }
+    .nav-item.active { background: linear-gradient(135deg, rgba(99,102,241,.15), rgba(167,139,250,.1)); color: #a78bfa; border: 1px solid rgba(99,102,241,.2); }
+    .nav-item svg { width: 18px; height: 18px; opacity: .7; }
+    .nav-item.active svg { opacity: 1; }
+    .sidebar-footer { margin-top: auto; padding-top: 16px; border-top: 1px solid #1e1e2a; }
+    .sidebar-footer a { display: block; padding: 8px 16px; font-size: 13px; color: #64748b; text-decoration: none; border-radius: 8px; margin-bottom: 2px; }
+    .sidebar-footer a:hover { background: #1a1a24; color: #a78bfa; }
+
+    .main { margin-left: 260px; padding: 32px 40px; min-height: 100vh; }
+    .page-header { margin-bottom: 32px; }
+    .page-header h2 { font-size: 24px; font-weight: 700; color: #f1f5f9; }
+    .page-header p { font-size: 14px; color: #64748b; margin-top: 4px; }
+
+    .msg { position: sticky; top: 0; z-index: 100; padding: 12px 18px; border-radius: 10px; margin-bottom: 24px; display: none; font-size: 13px; font-weight: 600; backdrop-filter: blur(10px); }
+    .msg.success { display: block; background: rgba(34,197,94,.15); color: #4ade80; border: 1px solid rgba(34,197,94,.25); }
+    .msg.error { display: block; background: rgba(239,68,68,.15); color: #f87171; border: 1px solid rgba(239,68,68,.25); }
+
+    .card { background: #111118; border: 1px solid #1e1e2a; border-radius: 16px; padding: 28px; margin-bottom: 20px; }
+    .card-title { font-size: 16px; font-weight: 700; color: #a78bfa; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }
+    .card-title::before { content: ''; width: 3px; height: 18px; background: linear-gradient(180deg, #6366f1, #a78bfa); border-radius: 2px; }
+
+    label.field { display: block; margin-bottom: 16px; }
+    label.field .lbl { font-size: 13px; font-weight: 600; color: #94a3b8; margin-bottom: 6px; display: block; }
+    label.field .hint { font-size: 11px; color: #475569; margin-top: 4px; }
+    input[type=text], input[type=password], input[type=number], textarea {
+      width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid #1e1e2a; background: #0a0a0f; color: #e2e8f0; font-size: 14px; font-family: 'Inter', sans-serif; outline: none; transition: border-color .2s;
+    }
+    input:focus, textarea:focus { border-color: #6366f1; }
+    textarea { min-height: 100px; font-family: 'Courier New', monospace; font-size: 12px; resize: vertical; }
+
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+
+    .toggle-row { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .toggle { position: relative; width: 44px; height: 24px; cursor: pointer; }
+    .toggle input { display: none; }
+    .toggle .slider { position: absolute; inset: 0; background: #1e1e2a; border-radius: 12px; transition: .2s; }
+    .toggle .slider::before { content: ''; position: absolute; width: 18px; height: 18px; left: 3px; bottom: 3px; background: #475569; border-radius: 50%; transition: .2s; }
+    .toggle input:checked + .slider { background: #6366f1; }
+    .toggle input:checked + .slider::before { transform: translateX(20px); background: #fff; }
+    .toggle-label { font-size: 14px; font-weight: 600; color: #e2e8f0; }
+
+    .btn { padding: 11px 24px; border-radius: 10px; border: 0; font-weight: 700; font-size: 14px; cursor: pointer; transition: all .15s; font-family: 'Inter', sans-serif; }
+    .btn-primary { background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; }
+    .btn-primary:hover { opacity: .85; transform: translateY(-1px); }
+    .btn-secondary { background: #1e1e2a; color: #94a3b8; border: 1px solid #2a2a36; }
+    .btn-secondary:hover { background: #252530; color: #e2e8f0; }
+    .btn-danger { background: rgba(239,68,68,.12); color: #f87171; border: 1px solid rgba(239,68,68,.2); }
+    .btn-danger:hover { background: rgba(239,68,68,.2); }
+    .btn-sm { padding: 7px 14px; font-size: 12px; border-radius: 8px; }
+    .btn-group { display: flex; gap: 10px; margin-top: 24px; flex-wrap: wrap; }
+
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+    .badge.green { background: rgba(34,197,94,.12); color: #4ade80; }
+    .badge.red { background: rgba(239,68,68,.12); color: #f87171; }
+    .badge.blue { background: rgba(59,130,246,.12); color: #93c5fd; }
+    .badge.yellow { background: rgba(245,158,11,.12); color: #fbbf24; }
+
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+    .stat-card { background: #111118; border: 1px solid #1e1e2a; border-radius: 12px; padding: 18px; }
+    .stat-card .stat-label { font-size: 12px; color: #64748b; font-weight: 500; }
+    .stat-card .stat-value { font-size: 22px; font-weight: 800; color: #f1f5f9; margin-top: 4px; }
+
+    .product-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; padding: 12px; background: #0a0a0f; border-radius: 10px; border: 1px solid #1e1e2a; }
+    .product-row input { flex: 1; min-width: 60px; padding: 8px 12px !important; font-size: 13px !important; }
+    .product-row .del-btn { background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.2); color: #f87171; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 12px; }
+
+    table { width: 100%; border-collapse: collapse; }
+    th { text-align: left; padding: 10px 14px; font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: .05em; border-bottom: 1px solid #1e1e2a; }
+    td { padding: 12px 14px; font-size: 13px; border-bottom: 1px solid #14141c; }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    hr { border: 0; border-top: 1px solid #1e1e2a; margin: 20px 0; }
+
+    @media (max-width: 768px) {
+      .sidebar { display: none; }
+      .main { margin-left: 0; padding: 20px; }
+      .stats-grid { grid-template-columns: 1fr 1fr; }
+      .row-2, .row-3 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="sidebar">
+  <div class="sidebar-brand">
+    <h1>Stealth Cloud</h1>
+    <p>Admin Dashboard</p>
+  </div>
+  <div class="nav-item active" onclick="showPanel('general', this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+    General
+  </div>
+  <div class="nav-item" onclick="showPanel('proxy', this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+    Proxy
+  </div>
+  <div class="nav-item" onclick="showPanel('amember', this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+    aMember
+  </div>
+  <div class="nav-item" onclick="showPanel('products', this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+    Products
+  </div>
+  <div class="nav-item" onclick="showPanel('users', this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+    Users
+  </div>
+  <div class="sidebar-footer">
+    <a href="/admin/logout" style="color:#f87171;font-weight:600">Logout Admin</a>
+    <a href="/user-login" target="_blank">User Login Page</a>
+    <a href="/dashboard" target="_blank">User Dashboard</a>
+    <a href="/" target="_blank">Open Proxy Site</a>
+  </div>
+</div>
+
+<div class="main">
+  <div id="msg" class="msg"></div>
+
+  <!-- GENERAL -->
+  <div id="panel-general" class="panel active">
+    <div class="page-header"><h2>General Settings</h2><p>StealthWriter session cookies, watermark, and security</p></div>
+
+    <div class="card">
+      <div class="card-title">StealthWriter Session Cookies</div>
+      <label class="field">
+        <span class="lbl">Cookies (JSON array or semicolon-separated)</span>
+        <textarea id="cookieArea" rows="5" placeholder='[{"name":"__Secure-better-auth.session_token","value":"...","domain":".stealthwriter.ai"}]'></textarea>
+        <span class="hint">DevTools > Application > Cookies > stealthwriter.ai > Copy all</span>
+      </label>
+    </div>
+
+    <div class="card">
+      <div class="card-title">User Agent &amp; Security</div>
+      <label class="field">
+        <span class="lbl">User Agent</span>
+        <input type="text" id="userAgent">
+      </label>
+      <label class="field">
+        <span class="lbl">Blocked Paths (comma separated)</span>
+        <input type="text" id="blockedPaths" placeholder="/pricing, /upgrade">
+      </label>
+      <div class="toggle-row">
+        <label class="toggle"><input type="checkbox" id="watermarkEnabled"><span class="slider"></span></label>
+        <span class="toggle-label">Enable Watermark</span>
+      </div>
+      <label class="field">
+        <span class="lbl">Watermark Text</span>
+        <input type="text" id="watermarkText" placeholder="Created By OneClick Tools">
+      </label>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Admin Password</div>
+      <label class="field">
+        <span class="lbl">New Password</span>
+        <input type="password" id="adminPassword" autocomplete="new-password" placeholder="Leave blank to keep current">
+      </label>
+    </div>
+
+    <div class="btn-group"><button class="btn btn-primary" onclick="saveGeneral()">Save General Settings</button></div>
+  </div>
+
+  <!-- PROXY -->
+  <div id="panel-proxy" class="panel">
+    <div class="page-header"><h2>Proxy Configuration</h2><p>Outbound proxy for upstream StealthWriter requests</p></div>
+
+    <div class="card" id="proxyGate">
+      <div class="card-title">Authentication Required</div>
+      <p style="color:#94a3b8;font-size:14px;margin-bottom:16px">Enter proxy password to view and edit settings.</p>
+      <label class="field">
+        <span class="lbl">Proxy Password</span>
+        <input type="password" id="proxyPasswordInput" placeholder="Enter password" onkeydown="if(event.key==='Enter')verifyProxy()">
+      </label>
+      <div id="proxyGateError" style="color:#f87171;font-size:13px;margin-bottom:12px;display:none">Wrong password. Try again.</div>
+      <button class="btn btn-primary" onclick="verifyProxy()">Unlock</button>
+    </div>
+
+    <div class="card" id="proxyContent" style="display:none">
+      <div class="card-title">Proxy Settings</div>
+      <div class="toggle-row">
+        <label class="toggle"><input type="checkbox" id="proxyEnabled"><span class="slider"></span></label>
+        <span class="toggle-label">Enable Outbound Proxy</span>
+      </div>
+      <label class="field">
+        <span class="lbl">Primary Proxy</span>
+        <input type="text" id="proxyPrimary" placeholder="user:pass@host:port">
+      </label>
+      <label class="field">
+        <span class="lbl">Backup Proxy (optional)</span>
+        <input type="text" id="proxyBackup" placeholder="user:pass@host:port">
+      </label>
+
+      <hr style="border:0;border-top:1px solid #1e1e2a;margin:24px 0">
+
+      <div class="card-title">aMember Connection</div>
+      <div class="toggle-row">
+        <label class="toggle"><input type="checkbox" id="amemberEnabled"><span class="slider"></span></label>
+        <span class="toggle-label">Enable aMember Auth</span>
+      </div>
+      <label class="field">
+        <span class="lbl">aMember URL</span>
+        <input type="text" id="amemberUrl" placeholder="app.smservicestools.pk">
+      </label>
+      <label class="field">
+        <span class="lbl">aMember REST API Key</span>
+        <input type="text" id="amemberApiKey">
+        <span class="hint">aMember CP > Remote API Permissions > API Key</span>
+      </label>
+
+      <hr style="border:0;border-top:1px solid rgba(239,68,68,.15);margin:24px 0">
+
+      <div class="card-title" style="color:#f87171">Danger Zone</div>
+      <p style="color:#64748b;font-size:13px;margin-bottom:12px">Delete aMember config + ALL user data. Use when switching to a new client.</p>
+      <button class="btn btn-danger" onclick="deleteAmember()">Delete aMember Configuration</button>
+    </div>
+
+    <div class="btn-group" id="proxySaveBtn" style="display:none"><button class="btn btn-primary" onclick="saveProxy()">Save Proxy Settings</button></div>
+  </div>
+
+  <!-- AMEMBER -->
+  <div id="panel-amember" class="panel">
+    <div class="page-header"><h2>aMember Integration</h2><p>Usage limits and session control. Connection settings are in the Proxy tab.</p></div>
+
+    <div class="card">
+      <div class="card-title">Limits</div>
+      <div class="toggle-row">
+        <label class="toggle"><input type="checkbox" id="limitsEnabled" checked><span class="slider"></span></label>
+        <span class="toggle-label">Enable Usage Limits (daily/monthly tracking + blocking)</span>
+      </div>
+      <span class="hint">Turn OFF to use aMember auth only — no limits enforced, no overlay bars shown.</span>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Default Usage Limits</div>
+      <div class="row-2">
+        <label class="field">
+          <span class="lbl">Daily Limit</span>
+          <input type="number" id="defaultDaily" value="30" min="1">
+        </label>
+        <label class="field">
+          <span class="lbl">Monthly Limit</span>
+          <input type="number" id="defaultMonthly" value="1000" min="1">
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Session Timeout</div>
+      <label class="field">
+        <span class="lbl">Timeout (minutes)</span>
+        <input type="number" id="sessionTimeout" value="5" min="0" placeholder="5">
+        <span class="hint">Kitne minutes baad user ka session expire ho — 0 = no timeout. Refresh extension se bhi nahi bach sakta.</span>
+      </label>
+    </div>
+
+    <div class="btn-group"><button class="btn btn-primary" onclick="saveAmember()">Save aMember Settings</button></div>
+  </div>
+
+  <!-- PRODUCTS -->
+  <div id="panel-products" class="panel">
+    <div class="page-header"><h2>Product Management</h2><p>Har product ke liye daily + monthly limit set karo</p></div>
+
+    <div class="card">
+      <div class="card-title">Products</div>
+      <div id="productsList"></div>
+      <div class="btn-group">
+        <button class="btn btn-secondary btn-sm" onclick="addProduct()">+ Add Product</button>
+        <button class="btn btn-primary btn-sm" onclick="saveProducts()">Save Products</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- USERS -->
+  <div id="panel-users" class="panel">
+    <div class="page-header"><h2>User Management</h2><p>aMember users ki usage stats</p></div>
+
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-label">Total Users</div><div class="stat-value" id="statTotal">0</div></div>
+      <div class="stat-card"><div class="stat-label">Active Today</div><div class="stat-value" id="statActive">0</div></div>
+      <div class="stat-card"><div class="stat-label">Daily Used</div><div class="stat-value" id="statDailyUsed">0</div></div>
+      <div class="stat-card"><div class="stat-label">Monthly Used</div><div class="stat-value" id="statMonthlyUsed">0</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Users</div>
+      <div id="usersList"><p style="color:#64748b">Click "Refresh" to load users</p></div>
+      <div class="btn-group">
+        <button class="btn btn-secondary btn-sm" onclick="loadUsers()">Refresh</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+var productsData = {};
+
+function showPanel(name, el) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+  if (el) el.classList.add('active');
+  if (name === 'users') loadUsers();
+}
+
+function showMsg(text, type) {
+  var m = document.getElementById('msg');
+  m.textContent = text;
+  m.className = 'msg ' + type;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  clearTimeout(m._t);
+  m._t = setTimeout(function() { m.className = 'msg'; }, 4000);
+}
+
+fetch('/admin/data').then(function(r) { return r.json(); }).then(function(d) {
+  document.getElementById('cookieArea').value = d.cookie || '';
+  document.getElementById('userAgent').value = d.user_agent || '';
+  document.getElementById('blockedPaths').value = d.blocked_paths || '';
+  document.getElementById('watermarkEnabled').checked = !!d.watermark_enabled;
+  document.getElementById('watermarkText').value = d.watermark_text || '';
+  document.getElementById('proxyEnabled').checked = d.proxy_enabled !== false;
+  document.getElementById('proxyPrimary').value = d.proxy_primary || '';
+  document.getElementById('proxyBackup').value = d.proxy_backup || '';
+  document.getElementById('amemberEnabled').checked = !!d.amember_enabled;
+  document.getElementById('limitsEnabled').checked = d.limits_enabled !== false;
+  document.getElementById('amemberUrl').value = d.amember_url || '';
+  document.getElementById('amemberApiKey').value = d.amember_api_key || '';
+  document.getElementById('defaultDaily').value = d.amember_default_daily || 30;
+  document.getElementById('defaultMonthly').value = d.amember_default_monthly || 1000;
+  document.getElementById('sessionTimeout').value = d.session_timeout != null ? d.session_timeout : 5;
+  try { productsData = JSON.parse(d.amember_product_limits || '{}'); } catch(e) { productsData = {}; }
+  renderProducts();
+}).catch(function() { showMsg('Error loading data', 'error'); });
+
+function saveGeneral() {
+  var cookieText = document.getElementById('cookieArea').value.trim();
+  var cookiePromise;
+  try {
+    var parsed = JSON.parse(cookieText);
+    var arr = Array.isArray(parsed) ? parsed : (parsed.cookies || []);
+    cookiePromise = fetch('/__update_cookies', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(arr) }).then(function(r) { return r.json(); });
+  } catch(e) {
+    var items = [];
+    cookieText.split(';').forEach(function(c) {
+      var parts = c.trim().split('=');
+      if (parts[0]) items.push({ name: parts[0].trim(), value: parts.slice(1).join('=').trim(), domain: '.stealthwriter.ai' });
+    });
+    cookiePromise = fetch('/__update_cookies', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(items) }).then(function(r) { return r.json(); });
+  }
+  var fd = new FormData();
+  fd.append('user_agent', document.getElementById('userAgent').value);
+  fd.append('blocked_paths', document.getElementById('blockedPaths').value);
+  fd.append('watermark_enabled', document.getElementById('watermarkEnabled').checked ? '1' : '0');
+  fd.append('watermark_text', document.getElementById('watermarkText').value);
+  fd.append('new_password', document.getElementById('adminPassword').value);
+  var settingsPromise = fetch('/admin/save', { method: 'POST', body: new URLSearchParams(fd) }).then(function(r) { return r.json(); });
+  Promise.all([cookiePromise, settingsPromise]).then(function(results) {
+    showMsg('Settings saved! (' + (results[0].saved || 0) + ' cookies)', 'success');
+  }).catch(function() { showMsg('Error saving', 'error'); });
+}
+
+function saveProxy() {
+  var fd = new FormData();
+  fd.append('proxy_enabled', document.getElementById('proxyEnabled').checked ? '1' : '0');
+  fd.append('proxy_primary', document.getElementById('proxyPrimary').value);
+  fd.append('proxy_backup', document.getElementById('proxyBackup').value);
+  fd.append('amember_enabled', document.getElementById('amemberEnabled').checked ? '1' : '0');
+  fd.append('amember_url', document.getElementById('amemberUrl').value);
+  fd.append('amember_api_key', document.getElementById('amemberApiKey').value);
+  fetch('/admin/save', { method: 'POST', body: new URLSearchParams(fd) })
+    .then(function(r) { return r.json(); }).then(function(d) { showMsg(d.message || 'Saved', 'success'); })
+    .catch(function() { showMsg('Error saving', 'error'); });
+}
+
+function verifyProxy() {
+  var pw = document.getElementById('proxyPasswordInput').value;
+  if (!pw) { document.getElementById('proxyGateError').style.display = 'block'; document.getElementById('proxyGateError').textContent = 'Enter password.'; return; }
+  fetch('/proxy/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (d.ok) {
+        document.getElementById('proxyGate').style.display = 'none';
+        document.getElementById('proxyContent').style.display = 'block';
+        document.getElementById('proxySaveBtn').style.display = 'flex';
+      } else {
+        document.getElementById('proxyGateError').style.display = 'block';
+        document.getElementById('proxyGateError').textContent = 'Wrong password. Try again.';
+        document.getElementById('proxyPasswordInput').value = '';
+        document.getElementById('proxyPasswordInput').focus();
+      }
+    })
+    .catch(function(e) { showMsg('Error: ' + e.message, 'error'); });
+}
+
+function deleteAmember() {
+  if (!confirm('This will DELETE all aMember settings AND all user usage data. Are you sure?')) return;
+  if (!confirm('LAST CHANCE — All users will be locked out. Type is OK in your mind.')) return;
+  fetch('/admin/delete-amember', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: 'DELETE' }) })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (d.ok) {
+        showMsg('aMember config + all user data deleted!', 'success');
+        document.getElementById('amemberEnabled').checked = false;
+        document.getElementById('amemberUrl').value = '';
+        document.getElementById('amemberApiKey').value = '';
+        document.getElementById('defaultDaily').value = 30;
+        document.getElementById('defaultMonthly').value = 1000;
+        document.getElementById('sessionTimeout').value = 5;
+      } else {
+        showMsg(d.error || 'Delete failed', 'error');
+      }
+    })
+    .catch(function(e) { showMsg('Error: ' + e.message, 'error'); });
+}
+
+function saveAmember() {
+  var btn = event.target;
+  btn.textContent = 'Saving...';
+  btn.disabled = true;
+  var fd = new FormData();
+  fd.append('amember_enabled', document.getElementById('amemberEnabled').checked ? '1' : '0');
+  fd.append('limits_enabled', document.getElementById('limitsEnabled').checked ? '1' : '0');
+  fd.append('amember_url', document.getElementById('amemberUrl').value);
+  fd.append('amember_api_key', document.getElementById('amemberApiKey').value);
+  fd.append('amember_default_daily', document.getElementById('defaultDaily').value);
+  fd.append('amember_default_monthly', document.getElementById('defaultMonthly').value);
+  fd.append('session_timeout', document.getElementById('sessionTimeout').value);
+  fetch('/admin/save', { method: 'POST', body: new URLSearchParams(fd) })
+    .then(function(r) { return r.json(); })
+    .then(function(d) { showMsg(d.message || 'Settings saved!', 'success'); btn.textContent = 'Save aMember Settings'; btn.disabled = false; })
+    .catch(function(e) { showMsg('Error: ' + e.message, 'error'); btn.textContent = 'Save aMember Settings'; btn.disabled = false; });
+}
+
+function renderProducts() {
+  var html = '';
+  var ids = Object.keys(productsData);
+  if (ids.length === 0) html = '<p style="color:#64748b;padding:20px 0">No products added yet.</p>';
+  ids.forEach(function(id) {
+    var p = productsData[id];
+    html += '<div class="product-row">' +
+      '<input type="text" value="' + id + '" placeholder="ID" style="max-width:70px" data-field="id">' +
+      '<input type="text" value="' + (p.name || '') + '" placeholder="Product Name" data-field="name">' +
+      '<input type="number" value="' + (p.daily || '') + '" placeholder="Daily" data-field="daily" style="max-width:90px">' +
+      '<input type="number" value="' + (p.monthly || '') + '" placeholder="Monthly" data-field="monthly" style="max-width:90px">' +
+      '<button class="del-btn" onclick="deleteProduct(this)">Delete</button></div>';
+  });
+  document.getElementById('productsList').innerHTML = html;
+}
+
+function addProduct() {
+  productsData['new_' + Date.now()] = { name: '', daily: 100, monthly: 3000 };
+  renderProducts();
+}
+
+function deleteProduct(btn) { btn.closest('.product-row').remove(); }
+
+function saveProducts() {
+  var rows = document.querySelectorAll('.product-row');
+  var newData = {};
+  rows.forEach(function(row) {
+    var inputs = row.querySelectorAll('input');
+    var id = inputs[0].value.trim();
+    var name = inputs[1].value.trim();
+    var daily = parseInt(inputs[2].value) || 100;
+    var monthly = parseInt(inputs[3].value) || 3000;
+    if (id && !id.startsWith('new_')) newData[id] = { name: name, daily: daily, monthly: monthly };
+  });
+  var fd = new FormData();
+  fd.append('amember_product_limits', JSON.stringify(newData));
+  fetch('/admin/save', { method: 'POST', body: new URLSearchParams(fd) })
+    .then(function(r) { return r.json(); }).then(function() {
+      productsData = newData;
+      showMsg('Products saved! ' + Object.keys(newData).length + ' products', 'success');
+    }).catch(function() { showMsg('Error saving', 'error'); });
+}
+
+function loadUsers() {
+  fetch('/admin/users').then(function(r) { return r.json(); }).then(function(d) {
+    var totalUsers = d.users ? d.users.length : 0;
+    var activeToday = 0, totalDaily = 0, totalMonthly = 0;
+    if (d.users) d.users.forEach(function(u) {
+      if (u.daily > 0) activeToday++;
+      totalDaily += u.daily || 0;
+      totalMonthly += u.monthly || 0;
+    });
+    document.getElementById('statTotal').textContent = totalUsers;
+    document.getElementById('statActive').textContent = activeToday;
+    document.getElementById('statDailyUsed').textContent = totalDaily;
+    document.getElementById('statMonthlyUsed').textContent = totalMonthly;
+
+    var html = '<table><thead><tr><th>User</th><th>Product</th><th style="text-align:center">Daily</th><th style="text-align:center">Monthly</th></tr></thead><tbody>';
+    if (d.users && d.users.length > 0) {
+      d.users.forEach(function(u) {
+        var dp = u.dailyLimit > 0 ? Math.round(u.daily / u.dailyLimit * 100) : 0;
+        var mp = u.monthlyLimit > 0 ? Math.round(u.monthly / u.monthlyLimit * 100) : 0;
+        html += '<tr><td>' + u.login + '</td><td><span class="badge blue">' + (u.productName || 'ID:' + u.productId) + '</span></td>';
+        html += '<td style="text-align:center"><span class="badge ' + (dp >= 90 ? 'red' : 'green') + '">' + u.daily + ' / ' + u.dailyLimit + '</span></td>';
+        html += '<td style="text-align:center"><span class="badge ' + (mp >= 90 ? 'red' : 'green') + '">' + u.monthly + ' / ' + u.monthlyLimit + '</span></td></tr>';
+      });
+    } else {
+      html += '<tr><td colspan="4" style="text-align:center;color:#64748b;padding:30px">No usage data yet. Users appear after first login.</td></tr>';
+    }
+    html += '</tbody></table>';
+    document.getElementById('usersList').innerHTML = html;
+  }).catch(function() {
+    document.getElementById('usersList').innerHTML = '<p style="color:#f87171">Error loading users</p>';
+  });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,378 @@
+# StealthWriter Proxy with aMember Integration - Complete Build Guide
+# All work done by opencode (mimo-v2.5-free) on 2026-07-12
+
+## PROJECT OVERVIEW
+- Node.js reverse proxy for StealthWriter (stealthwriter.ai)
+- aMember integration for per-user access control, usage limits, session timeout
+- Hide all sensitive UI (billing, pricing, account, logout, FAQ, Support, Discord, Affiliate)
+- Usage limits overlay with live session countdown timer
+- Password-protected admin panel
+
+---
+
+## FILES STRUCTURE
+
+```
+StealthWriter-Node/
+  server.js              - Main proxy server (Express + WebSocket + HTTPS proxy)
+  credentials.json       - Config: cookies, proxy, aMember, passwords
+  usage.json             - Per-user usage tracking (daily/monthly)
+  package.json           - Dependencies
+  public/
+    admin.html           - Modern admin panel (sidebar layout, 5 tabs)
+    proxy-helper.js      - Client-side JS injected into every page
+    limitreach.html      - Limit reached page
+    site-login.html      - Site password page
+```
+
+---
+
+## KEY CONFIG VALUES
+
+```
+Admin Password:     Pak@2026
+Proxy Password:     03440438184
+Site Password:      123456
+aMember URL:        app.smservicestools.pk
+aMember API Key:    HBPewSJIHkY58kE9l1qs
+Product ID 65:      "St api" (daily: 30, monthly: 1000)
+External Proxy:     doemjohson:X4kfT55Zic@209.101.203.97:50100
+Backup Proxy:       doemjohson:X4kfT55Zic@209.101.203.97:50101
+Port:               3000
+Deployed:           https://lightseagreen-fly-361947.hostingersite.com/
+```
+
+---
+
+## server.js - KEY COMPONENTS
+
+### 1. TARGET & PROXY SETUP
+```
+TARGET_HOST = 'stealthwriter.ai'
+TARGET_BASE = 'https://stealthwriter.ai'
+External proxy: HttpsProxyAgent (optional, toggled by proxy_enabled)
+```
+
+### 2. aMember Config (getAmemberConfig)
+```
+Returns from credentials.json > amember:
+  enabled, url, api_key, default_daily, default_monthly, session_timeout, product_limits
+```
+
+### 3. Usage Tracking
+```
+loadUsage() / saveUsage(data)       - Read/write usage.json
+getUserUsage(userId)                - Get or create user usage record
+trackUsage(userId, productId)       - Increment daily + monthly counters
+checkLimit(userId, amemberConfig)   - Check if user exceeded limits
+  Returns: { allowed, daily, dailyLimit, monthly, monthlyLimit, reason }
+  IMPORTANT: default_daily/default_monthly ALWAYS override product_limits
+```
+
+### 4. aMember Auth (amemberCheckAccess)
+```
+API: GET https://{amember.url}/api/check-access/by-login-pass?_key={api_key}&login={login}&pass={pass}
+Returns: { ok: true/false, subscriptions: { product_id: expiry_date }, name: "..." }
+```
+
+### 5. Middleware Chain (ORDER MATTERS)
+```
+1. Body parser (raw body for POST)
+2. CORS headers
+3. sitePasswordCheck     - Checks site_auth cookie, redirects to /site-login
+4. amemberAuthCheck      - Checks user_session cookie, redirects to /user-login
+5. sessionTimeoutCheck   - Checks created_at + timeout, redirects to /user-login?expired=1
+```
+
+### 6. Whitelisted Paths (NO AUTH REQUIRED)
+```
+sitePasswordCheck:  /site-login, /__site_check, /admin*, /login*, /public/*, /_g/*, /_next/*
+amemberAuthCheck:   /user-login, /user-logout, /admin*, /login, /proxy/verify, /public/*,
+                    /__site_check, /__update_cookies, /cookie-check, static files, /_next/*, /_g/*,
+                    websocket, OPTIONS
+sessionTimeoutCheck: /user-login, /user-logout, /admin*, /login, /proxy/verify, /public/*,
+                     /__site_check, /__update_cookies, /cookie-check, static files, /_next/*, /_g/*,
+                     websocket, OPTIONS, /api/*
+```
+
+### 7. Session Cookie Format
+```
+user_session = encodeURIComponent(JSON.stringify({
+  login: "user@email.com",
+  name: "Display Name",
+  product_id: 65,
+  created_at: 1720780000000    // Date.now() timestamp
+}))
+// HttpOnly, SameSite=Lax, Max-Age=86400
+```
+
+### 8. Routes
+
+#### Auth Routes
+```
+GET  /user-login          - Login page HTML (handles ?error=1 and ?expired=1)
+POST /user-login          - Validates with aMember API, sets user_session cookie
+GET  /user-logout         - Clears user_session cookie, redirects to /user-login
+GET  /dashboard           - User dashboard with usage stats
+```
+
+#### Admin Routes
+```
+GET  /login               - Admin login page
+POST /login               - Validates admin_password
+GET  /admin               - Admin panel HTML
+GET  /admin/data          - Returns all settings as JSON
+GET  /admin/users         - Returns usage.json data
+POST /admin/save          - Saves settings (handles both JSON and form-encoded)
+POST /admin/delete-amember - Deletes aMember config + all user data (confirm: "DELETE")
+POST /proxy/verify        - Verifies proxy password (returns {ok: true/false})
+```
+
+#### API Routes
+```
+GET  /user/usage          - Returns usage data for overlay (daily, monthly, limits, session_expires_at)
+GET  /cookie-check        - Checks if StealthWriter session is active
+POST /__update_cookies    - Updates StealthWriter cookies in credentials.json
+GET  /__update_cookies    - Returns cookie count + session status
+POST /api/humanize        - Rate-limited (limitCheckMiddleware)
+POST /api/scan            - Rate-limited (limitCheckMiddleware)
+```
+
+#### Logout Blocking (PREVENTS users from logging out of StealthWriter)
+```
+POST /api/auth/sign-out   - Returns fake {success: true}
+POST /api/auth/signout    - Returns fake {success: true}
+POST /api/auth/logout     - Returns fake {success: true}
+POST /api/auth/sign-in/*  - Returns fake {success: true}
+```
+
+#### Limit Check Middleware (limitCheckMiddleware)
+```
+On 429: Returns { error, reason: "daily"/"monthly", redirect: "/limitreach?reason=...&used=X&limit=Y", used, limit }
+On pass: trackUsage(), then next()
+```
+
+#### Proxy (Catch-All)
+```
+/_g/{domain}/{path}       - Proxy to external domain via _g prefix
+/{path}                   - Proxy to stealthwriter.ai
+```
+
+### 9. HTML Rewriting (rewriteHtml)
+```
+1. Inject proxy-helper.js + session vars (window.__PROXY_HOST, window.__JN_HAS_SESSION)
+2. rewriteAllDomains() - Replace all stealthwriter.ai URLs with proxy paths
+3. Remove <base> tag
+4. Inject watermark HTML before </body>
+```
+
+---
+
+## proxy-helper.js - CLIENT-SIDE LOGIC
+
+### 1. CSS Injection (HIDE ELEMENTS)
+```
+announcement bars
+nav a[href*="/pricing"], nav a[href*="/plans"]
+nav a[href*="/faq"], nav a[href*="/support"], nav a[href*="/discord"]
+nav a[href*="/affiliate"]
+[data-sidebar="menu"] a[href*="/account"]
+[data-sidebar="menu"] a[href*="/settings"]
+header [class*="avatar"], header [class*="user"], header [class*="profile"]
+```
+
+### 2. Text-Based Hiding (hideSensitiveElements)
+```
+Hides elements matching these texts:
+  Plans & Pricing, Pricing, FAQ, Support, Discord, Affiliate Program, Affiliate,
+  Logout, Log out, Sign out, Account Settings, Billing, Subscription, Upgrade,
+  Manage Account, View Changelog, Changelog, Account
+
+Hides sidebar group headers: "Account", "Help", "Links"
+Hides top-right email (any header element containing @)
+Hides "Free Plan" badge
+Blocks profile dropdown button (button[id^="base-ui-_r_"] or button[aria-haspopup="menu"])
+Closes open dropdowns with sensitive content
+```
+
+### 3. URL Rewriting (rewriteUrl)
+```
+/_g/ paths - pass through
+/_next/ paths - pass through
+/api/ paths - pass through
+/admin, /login, /site-login, /public/ - pass through
+/__ paths - pass through
+stealthwriter.ai domain -> strip to path only
+Other domains -> /_g/{domain}{path}
+```
+
+### 4. Request Interception
+```
+fetch()       - Rewrites URLs + blocks sign-out + catches 429 -> redirect to /limitreach
+XMLHttpRequest - Rewrites URLs + blocks sign-out + catches 429
+history.pushState / replaceState - Rewrites URLs
+window.location.href setter - Blocks /sign-out, /logout, /signout redirects
+EventSource, sendBeacon, window.open, Image.src, document.createElement - All rewrite URLs
+```
+
+### 5. Usage Overlay
+```
+Position: fixed, bottom-left
+Shows: User name, Product name, Daily X/Y with progress bar, Monthly X/Y with progress bar
+Session timer: MM:SS countdown (green >5min, yellow <5min, red <2min)
+Re-injected every 500ms via setInterval if removed by React/SPA
+Fetches from: GET /user/usage
+```
+
+### 6. Session Timer
+```
+Calculates: expires_at = created_at + (timeout_minutes * 60 * 1000)
+Counts down every second
+At 0:00 -> redirects to /user-login?expired=1
+```
+
+---
+
+## admin.html - PANEL STRUCTURE
+
+### Sidebar Navigation
+```
+Stealth Cloud (brand name)
+  General   - Cookies, User Agent, Blocked Paths, Watermark, Admin Password
+  Proxy     - Password-gated: Proxy settings + aMember Connection (URL, API Key, Enable)
+  aMember   - Usage Limits (daily/monthly), Session Timeout
+  Products  - Product ID, Name, Daily/Monthly limits
+  Users     - Stats cards + user usage table
+```
+
+### Proxy Tab (PASSWORD PROTECTED)
+```
+Password gate -> enter "03440438184" -> shows:
+  1. Proxy Settings (enable, primary, backup)
+  2. aMember Connection (enable, URL, API Key)
+  3. Danger Zone: "Delete aMember Configuration" button
+  4. Save button
+```
+
+### Admin Save Flow
+```
+saveGeneral()   - Saves cookies via POST /__update_cookies + settings via POST /admin/save
+saveProxy()     - Saves proxy + aMember connection via POST /admin/save
+saveAmember()   - Saves limits + timeout via POST /admin/save
+saveProducts()  - Saves product limits via POST /admin/save
+deleteAmember() - confirm twice -> POST /admin/delete-amember {confirm:"DELETE"}
+verifyProxy()   - POST /proxy/verify -> shows/hides content
+```
+
+---
+
+## credentials.json STRUCTURE
+```json
+{
+  "user_agent": "Mozilla/5.0 ...",
+  "cookies": [
+    {"name": "__Secure-better-auth.session_token", "value": "...", "domain": ".stealthwriter.ai"}
+  ],
+  "blocked_paths": "/billing, /subscription, ...",
+  "admin_password": "Pak@2026",
+  "proxy_password": "03440438184",
+  "site_password": "123456",
+  "site_password_enabled": true,
+  "last_login": "7/12/2026",
+  "watermark_enabled": true,
+  "watermark_text": "CREATED BY ON SYED SHAHZAIB",
+  "proxy_enabled": true,
+  "proxy": {"host": "209.101.203.97", "port": 50100, "username": "doemjohson", "password": "X4kfT55Zic"},
+  "proxy_backup": {"host": "209.101.203.97", "port": 50101, "username": "doemjohson", "password": "X4kfT55Zic"},
+  "amember": {
+    "enabled": true,
+    "url": "app.smservicestools.pk",
+    "api_key": "HBPewSJIHkY58kE9l1qs",
+    "default_daily": 30,
+    "default_monthly": 1000,
+    "session_timeout": 5,
+    "product_limits": {
+      "65": {"name": "St api", "daily": 30, "monthly": 1000}
+    }
+  }
+}
+```
+
+## usage.json STRUCTURE
+```json
+{
+  "user@email.com": {
+    "daily": 3,
+    "monthly": 3,
+    "daily_date": "2026-07-12",
+    "monthly_date": "2026-07",
+    "product_id": 65
+  }
+}
+```
+
+---
+
+## PACKAGE.JSON DEPENDENCIES
+```json
+{
+  "name": "stealthwriter-node",
+  "type": "module",
+  "scripts": { "start": "node server.js" },
+  "dependencies": {
+    "express": "^4.18.2",
+    "ws": "^8.16.0",
+    "https-proxy-agent": "^7.0.4"
+  }
+}
+```
+
+---
+
+## DEPLOYMENT STEPS
+1. zip all files
+2. Upload to Hostinger (or any Node.js host)
+3. npm install
+4. node server.js (or use PM2)
+5. Access admin at /login with password "Pak@2026"
+6. Paste StealthWriter session cookies
+7. Configure aMember connection in Proxy tab (password: 03440438184)
+8. Set usage limits in aMember tab
+9. Users login at /user-login with their aMember credentials
+
+---
+
+## IMPORTANT NOTES
+
+### Limit Logic
+- default_daily and default_monthly ALWAYS override product_limits
+- checkLimit(), /user/usage, /admin/users, /dashboard all use default limits
+- On 429: returns redirect URL to /limitreach page
+- proxy-helper.js intercepts 429 via fetch/XHR and auto-redirects
+
+### Logout Prevention (3 layers)
+1. Server: /api/auth/sign-out, /api/auth/signout, /api/auth/logout return fake success
+2. Client fetch/XHR: blocks sign-out API calls
+3. Client window.location.href setter: blocks redirects to /sign-out, /logout, /signout
+4. Profile dropdown button: hidden via display:none !important
+
+### Session Timeout (2 layers)
+1. Server middleware: sessionTimeoutCheck checks created_at + timeout on every request
+2. Client: live countdown timer, redirects at 0:00
+- Both enforce independently - even if client JS is disabled, server catches it
+
+### StealthWriter Session Cookie
+- Name: __Secure-better-auth.session_token
+- Contains encoded characters: %2F, %2B, %3D
+- Stored in credentials.json > cookies array
+- Injected into upstream requests via buildCookieHeader()
+
+### aMember API
+- Only working endpoint: GET /api/check-access/by-login-pass
+- REST Admin API (/api/rest-admin/user-list) returns internal error - cannot use
+- Check access returns: { ok, subscriptions: { product_id: expiry_date } }
+
+### Deployment
+- Deployed at: https://lightseagreen-fly-361947.hostingersite.com/
+- For local testing: port 3000
+- Restart server after any server.js changes (client changes need page refresh only)

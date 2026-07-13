@@ -1,0 +1,336 @@
+# UNIVERSAL aMember + Node.js Reverse Proxy Template
+# Works for ANY SaaS tool (StealthWriter, ChatGPT wrappers, AI tools, etc.)
+# Copy this guide + code patterns to build a paid proxy for any tool
+
+---
+
+## WHAT THIS BUILDS
+A Node.js reverse proxy that:
+1. Proxies any website behind authentication
+2. Uses aMember for user login + payment verification
+3. Enforces daily/monthly usage limits per user
+4. Session timeout (force logout after X minutes)
+5. Hides billing/pricing/account/logout from users
+6. Admin panel to manage everything
+7. Users can't logout or access paid features directly
+
+---
+
+## STEP 1: SETUP PROJECT
+
+```bash
+mkdir my-proxy && cd my-proxy
+npm init -y
+npm install express ws https-proxy-agent
+```
+
+Edit package.json:
+```json
+{
+  "type": "module",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "express": "^4.18.2", "ws": "^8.16.0", "https-proxy-agent": "^7.0.4" }
+}
+```
+
+---
+
+## STEP 2: credentials.json
+
+```json
+{
+  "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  "cookies": [],
+  "admin_password": "YOUR_ADMIN_PASSWORD",
+  "proxy_password": "YOUR_PROXY_PASSWORD",
+  "site_password": "123456",
+  "site_password_enabled": false,
+  "watermark_enabled": true,
+  "watermark_text": "Powered by YourBrand",
+  "proxy_enabled": false,
+  "proxy": {},
+  "proxy_backup": {},
+  "amember": {
+    "enabled": true,
+    "url": "your-amember-domain.com",
+    "api_key": "YOUR_AMEMBER_API_KEY",
+    "default_daily": 30,
+    "default_monthly": 1000,
+    "session_timeout": 30,
+    "product_limits": {}
+  }
+}
+```
+
+---
+
+## STEP 3: server.js (COMPLETE TEMPLATE)
+
+Change these 3 variables for any tool:
+```
+TARGET_HOST = 'target-website.com'    // The tool you're proxying
+TARGET_BASE = 'https://target-website.com'
+PORT = 3000
+```
+
+### CORE ARCHITECTURE:
+```
+User -> Express Server -> (inject cookies) -> Target Website
+                |
+                |- aMember auth check
+                |- Usage limit check
+                |- Session timeout check
+                |- URL rewriting
+                |- UI hiding (CSS + JS injection)
+```
+
+### MIDDLEWARE ORDER (CRITICAL - do not change):
+```
+1. Body parser (collect raw POST body)
+2. CORS headers
+3. sitePasswordCheck     (optional site-wide password)
+4. amemberAuthCheck      (aMember login required)
+5. sessionTimeoutCheck   (force logout after X minutes)
+6. Route handlers
+7. Catch-all proxy
+```
+
+### KEY PATTERNS TO COPY:
+
+#### aMember Login Check
+```javascript
+function amemberCheckAccess(login, pass) {
+  // GET https://{amember.url}/api/check-access/by-login-pass?_key={key}&login={login}&pass={pass}
+  // Returns: { ok: true, subscriptions: { product_id: expiry_date } }
+}
+```
+
+#### Session Cookie Format
+```javascript
+const session = { login: "user@email.com", name: "Display Name", product_id: 65, created_at: Date.now() };
+res.setHeader('Set-Cookie', `user_session=${encodeURIComponent(JSON.stringify(session))}; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax`);
+```
+
+#### Usage Tracking
+```javascript
+// usage.json stores: { "user@email.com": { daily: 3, monthly: 3, daily_date: "2026-07-12", monthly_date: "2026-07", product_id: 65 } }
+function checkLimit(userId, config) {
+  // daily/monthly limits from config.default_daily, config.default_monthly
+  // ALWAYS use default limits (ignore product_limits for limit checking)
+}
+```
+
+#### Session Timeout
+```javascript
+function sessionTimeoutCheck(req, res, next) {
+  // If (Date.now() - session.created_at) > timeoutMinutes * 60 * 1000
+  // Then: clear cookie, redirect to /user-login?expired=1
+}
+```
+
+#### Logout Blocking (3 layers)
+```javascript
+// Layer 1: Server - intercept auth endpoints
+app.all('/api/auth/sign-out', (req, res) => res.json({ success: true }));
+app.all('/api/auth/signout', (req, res) => res.json({ success: true }));
+app.all('/api/auth/logout', (req, res) => res.json({ success: true }));
+
+// Layer 2: Client fetch/XHR interception (in proxy-helper.js)
+// Layer 3: Client window.location.href setter interception (in proxy-helper.js)
+```
+
+#### Rate Limiting Middleware
+```javascript
+function limitCheckMiddleware(req, res, next) {
+  // Check limit -> if exceeded: 429 + redirect URL
+  // If OK: trackUsage() then next()
+}
+app.post('/api/humanize', limitCheckMiddleware);  // Add your tool's API routes here
+```
+
+#### URL Rewriting
+```javascript
+// In HTML response body:
+body = body.replace(/https:\/\/target-website\.ai/gi, '');  // Strip to relative
+body = body.replace(/https:\/\/cdn\.target-website\.ai/gi, '/_g/cdn.target-website.ai');
+
+// Client-side (proxy-helper.js):
+// All external URLs -> /_g/{domain}{path}
+// Internal URLs -> pass through
+```
+
+#### HTML Injection (for client-side JS)
+```javascript
+function injectAfterHead(html, snippet) {
+  return html.replace(/<head[^>]*>/i, '$&' + snippet);
+}
+// Inject: <script>window.__PROXY_HOST="..."; window.__JN_HAS_SESSION=true;</script>
+// Inject: <script>{contents of proxy-helper.js}</script>
+```
+
+#### UI Hiding Rules (customize per tool)
+```javascript
+// proxy-helper.js - hide elements by:
+// 1. href pattern: /billing, /pricing, /account, /settings, /logout, /upgrade
+// 2. Text content: "Plans & Pricing", "FAQ", "Support", "Discord", "Affiliate", "Logout"
+// 3. CSS selectors: sidebar buttons, header user info, profile dropdowns
+// 4. Dynamic IDs: button[id^="base-ui-_r_"]
+```
+
+#### Proxy Catch-All
+```javascript
+app.all('*', (req, res) => {
+  // /_g/{domain}/{path} -> proxy to external domain
+  // /{path} -> proxy to TARGET_HOST
+  // Inject cookies from credentials.json
+  // Rewrite HTML responses
+});
+```
+
+---
+
+## STEP 4: proxy-helper.js (CLIENT TEMPLATE)
+
+Inject this into every page. Customize the hiding rules per tool.
+
+### What it does:
+1. Injects CSS to force-hide elements
+2. Hides sidebar items by text + href
+3. Blocks profile dropdown (prevents logout)
+4. Intercepts fetch/XHR to block sign-out + catch 429 (redirect to limit page)
+5. Intercepts window.location.href to block sign-out redirects
+6. Intercepts history.pushState/replaceState for URL rewriting
+7. Shows usage overlay (daily/monthly + session countdown timer)
+8. Re-injects overlay every 500ms if removed by SPA framework
+
+### Customization points:
+- BLOCKED_RE = /(\/billing|\/pricing|\/account|\/settings|\/logout|\/upgrade)/i
+- SENSITIVE_TEXTS = ['Plans & Pricing', 'FAQ', 'Support', 'Discord', 'Logout', ...]
+- CSS selectors for sidebar, header, profile button
+- Overlay position (bottom-left by default)
+
+---
+
+## STEP 5: admin.html (ADMIN PANEL TEMPLATE)
+
+### Tabs:
+1. **General** - Target site cookies, User Agent, Watermark, Admin Password
+2. **Proxy** - Password-gated: Outbound proxy + aMember connection (URL, API Key)
+3. **aMember** - Default daily/monthly limits, Session timeout (minutes)
+4. **Products** - Per-product limits (ID, Name, Daily, Monthly)
+5. **Users** - Stats cards + usage table from usage.json
+
+### Password Protection:
+- Proxy tab requires a secondary password to view/edit
+- Stored as proxy_password in credentials.json
+- POST /proxy/verify to check
+
+### Delete Feature:
+- "Delete aMember Configuration" button
+- Requires double confirmation
+- Wipes aMember config + ALL user usage data
+- Useful when switching to a new client
+
+---
+
+## STEP 6: limitreach.html (LIMIT PAGE)
+
+Simple page shown when user exceeds limits:
+- Shows "Daily Limit Reached" or "Monthly Limit Reached"
+- Shows used/limit stats
+- "Go Back" button
+- Query params: ?reason=daily&used=3&limit=30
+
+---
+
+## DEPLOYMENT
+
+### Local:
+```bash
+node server.js  # Runs on port 3000
+```
+
+### Production (Hostinger/VPS):
+```bash
+# Upload files, then:
+npm install
+pm2 start server.js --name my-proxy
+# OR
+node server.js &
+```
+
+### Admin Access:
+```
+https://your-domain.com/login    (password: admin_password from credentials.json)
+https://your-domain.com/admin    (main admin panel)
+```
+
+### User Access:
+```
+https://your-domain.com/         (redirects to /user-login if no session)
+```
+
+---
+
+## QUICK START FOR NEW TOOL
+
+To adapt this for a new tool (e.g., "AITool.com"):
+
+1. Change TARGET_HOST to 'aitool.com'
+2. Copy the tool's session cookie from DevTools > Application > Cookies
+3. Paste into credentials.json > cookies array
+4. Set aMember URL + API key
+5. Set default daily/monthly limits
+6. Update rewriteAllDomains() with the tool's CDN/domain patterns
+7. Update proxy-helper.js hiding rules (what sidebar items to hide)
+8. Add the tool's API routes to limitCheckMiddleware
+9. Deploy
+
+---
+
+## COMMON ISSUES & FIXES
+
+### "Session cookie not working"
+- Check cookie format: must be JSON array of {name, value, domain}
+- Ensure domain matches (e.g., .aitool.com)
+- Cookie may have encoded chars (%2F, %2B, %3D) - store as-is
+
+### "Logout still works"
+- Ensure ALL 3 layers are in place (server + client fetch + client location.href)
+- Check if tool uses WebSocket for logout (block those too)
+- Profile dropdown button may need dynamic ID hiding
+
+### "Limits not updating"
+- Server must be restarted after server.js changes
+- Ensure default_daily/monthly override product_limits in checkLimit()
+- Usage persists in usage.json - delete file to reset all users
+
+### "Overlay keeps disappearing"
+- Use setInterval (500ms) instead of MutationObserver only
+- SPA frameworks (React/Next.js) re-render entire DOM on navigation
+
+### "aMember REST API not working"
+- Only /api/check-access/by-login-pass works reliably
+- /api/rest-admin/user-list often returns internal error
+- Use usage.json to track users instead of fetching from aMember
+
+### "Session timeout not enforcing"
+- Must be in BOTH server middleware AND client timer
+- Server checks on every page request
+- Client shows countdown + redirects at 0
+- Both work independently - if client JS disabled, server still catches
+
+---
+
+## FILE LIST
+```
+server.js           - Express proxy server
+credentials.json    - All configuration
+usage.json          - User usage tracking
+package.json        - Dependencies
+public/
+  admin.html        - Admin panel
+  proxy-helper.js   - Client-side injection script
+  limitreach.html   - Limit reached page
+  site-login.html   - Site password page (optional)
+```
